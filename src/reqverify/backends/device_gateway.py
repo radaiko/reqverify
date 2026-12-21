@@ -187,6 +187,7 @@ class DeviceGatewayBackend(Backend):
         if build_id:
             self.client.call("app", {"serial": self.serial, "action": "install", "build_id": build_id})
         self._last_tree: Any = None
+        self._observe_count = 0
 
     def capabilities(self) -> dict[str, Any]:
         return {"screenshot": True, "tree": True, "actions": ["tap", "type", "key", "swipe"]}
@@ -247,7 +248,16 @@ class DeviceGatewayBackend(Backend):
         return self.client.call_raw("flow", args)
 
     def observe(self) -> dict[str, Any]:
-        return {"screenshot": None, "tree": self._last_tree or self.elements()}
+        self._observe_count += 1
+        shot = self.artifact_dir / f"observe-{self._observe_count}.png"
+        try:
+            saved = self.screenshot(shot)
+        except Exception:
+            saved = False
+        return {
+            "screenshot": str(shot) if saved else None,
+            "tree": self.elements(),
+        }
 
     def close(self) -> None:
         if self._leased and self.serial:

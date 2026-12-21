@@ -47,8 +47,26 @@ reqverify record --root . --checklist path/to/checklist.json --layer manual
 Unchecked items or a missing signer are refused. The resulting `manual` layer record counts
 as non-provisional evidence when clean and pushed.
 
+## Observation input
+
+The backend's `observe()` result is sent as JSON text; when it carries a `screenshot`
+path to an existing image file, the driver also attaches that screenshot as an
+`image_url` data URL so multimodal models can look at the rendered screen. The driver
+re-observes (with a short settle delay) after every action, so the model judges the
+result of its own interaction rather than the initial screen. Observation screenshots
+are recorded as `observation_screenshot` artifacts and never embedded in the
+transcript.
+
+The `device-gateway` backend implements `observe()`/`act()` for simulator and emulator
+sessions: `observe()` returns the accessibility tree (refs + coordinates) and a
+screenshot; supported actions are `launch`, `tap` (`ref` or `x`/`y`), `type`, `key`,
+`swipe` and `screenshot`.
+
 ## Limitations
 
-Vision input is whatever the backend's `observe()` returns; the driver sends the journey's
-text checks plus observation summaries, not raw screenshots unless the backend's result
-includes them.
+Vision verdicts are model judgements, not deterministic replay: they belong in an
+exploratory/manual layer, never as the only evidence for a required layer. Model
+responses are non-deterministic and can mis-read or over-trust the tree; keep checks
+explicit about the end state and review verdicts before recording them. The driver
+does not capture a screenshot by itself — only backends whose `observe()` includes one
+give the model pixels.

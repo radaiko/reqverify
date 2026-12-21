@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `vision_agent` driver: sends observation screenshots to the model as `image_url`
+  data URLs, re-observes after every action, records `observation_screenshot`
+  artifacts, closes the backend it created, and the `device-gateway` backend now works
+  with it via `make_backend` (`observe()` = tree + screenshot, actions `launch`,
+  `tap`, `type`, `key`, `swipe`).
 - `device-gateway` backend and `maestro-gateway` driver: run full Maestro YAML flows
   through an MCP device-gateway server (`acquire`/`app`/`look`/`act`/`flow`/`release`),
   record `device_id`/`host`/`os_version` from the lease, and store before/after

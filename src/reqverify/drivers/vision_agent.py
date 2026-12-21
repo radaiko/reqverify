@@ -7,9 +7,11 @@ the journey or its assertions.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 from urllib import error, parse, request
@@ -110,6 +112,26 @@ def _parse_json_content(content: str) -> Any:
     return json.loads(text)
 
 
+def _observation_content(payload: dict[str, Any], screenshot: Any) -> Any:
+    """User message content: JSON text plus the observation screenshot as an image, if any."""
+    text = json.dumps(payload, ensure_ascii=False)
+    shot = screenshot if isinstance(screenshot, str) else None
+    if not shot:
+        return text
+    path = Path(shot)
+    if not path.is_file():
+        return text
+    try:
+        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    except OSError:
+        return text
+    mime = "image/jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+    return [
+        {"type": "text", "text": text},
+        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
+    ]
+
+
 class VisionAgentDriver(Driver):
     name = "vision_agent"
 
@@ -146,11 +168,21 @@ class VisionAgentDriver(Driver):
         allowed_hosts = list(options.get("allowed_hosts") or [])
         max_steps = int(options.get("max_steps", 10))
         max_calls = int(options.get("max_model_calls", max_steps * 2))
+        owns_backend = backend is None
         if backend is None:
             backend_name = config.get("backend") or options.get("backend")
             if not backend_name:
                 raise GuardrailError("vision_agent requires a device/browser backend (config.backend)")
             backend = make_backend(str(backend_name), config, run_dir)
+
+        def finish(*args: Any, **kwargs: Any) -> DriverResult:
+            nonlocal owns_backend
+            try:
+                return self._finish(*args, **kwargs)
+            finally:
+                if owns_backend and hasattr(backend, "close"):
+                    backend.close()
+                owns_backend = False
 
         checks = journey.get("checks") or []
         if isinstance(checks, str):
@@ -164,6 +196,9 @@ class VisionAgentDriver(Driver):
                 fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
         observation = backend.observe()
+        shots: list[str] = []
+        if isinstance(observation.get("screenshot"), str) and Path(observation["screenshot"]).is_file():
+            shots.append(observation["screenshot"])
         log({"type": "observation", "observation": _sanitize(observation)})
         messages: list[dict[str, Any]] = [
             {
@@ -171,19 +206,28 @@ class VisionAgentDriver(Driver):
                 "content": (
                     "You verify acceptance checks by choosing safe UI actions. Reply with JSON only. "
                     'Either {"action": {"type": "...", ...}} or '
-                    '{"verdict": "passed|failed|inconclusive", "reason": "...", "assertions": [...]}.'
+                    '{"verdict": "passed|failed|inconclusive", "reason": "...", "assertions": [...]}. '
+                    "Supported actions: {\"type\": \"launch\"} starts the app under test; "
+                    '{"type": "tap", "ref": "@eN"} or {"type": "tap", "x": N, "y": N}; '
+                    '{"type": "type", "text": "..."}; {"type": "key", "key": "..."}; '
+                    '{"type": "swipe", "direction": "up|down|left|right"}. '
+                    "Each observation contains the accessibility tree with refs and coordinates, and a screenshot. "
+                    "Each check states an end state: when a check involves tapping or navigating, perform the action "
+                    "and verify the resulting observation before judging it; never mark an interaction passed from the "
+                    "initial screen. Decide from the observation whether each check holds. "
+                    "You may stop with a verdict at any turn."
                 ),
             },
             {
                 "role": "user",
-                "content": json.dumps(
+                "content": _observation_content(
                     {
                         "checks": checks,
                         "journey_id": variables.get("journey_id"),
                         "platform": platform,
                         "observation": _sanitize(observation),
                     },
-                    ensure_ascii=False,
+                    observation.get("screenshot"),
                 ),
             },
         ]
@@ -224,7 +268,7 @@ class VisionAgentDriver(Driver):
                 except GuardrailError as exc:
                     log({"type": "guardrail_refusal", "error": str(exc)})
                     # Persist transcript before propagating the refusal.
-                    return self._finish(
+                    return finish(
                         run_dir,
                         "error",
                         [{"name": "guardrail", "result": "error", "detail": str(exc)}],
@@ -232,6 +276,7 @@ class VisionAgentDriver(Driver):
                         str(exc),
                         journal,
                         path,
+                        shots=shots,
                     )
                 steps += 1
                 try:
@@ -242,10 +287,24 @@ class VisionAgentDriver(Driver):
                     break
                 log({"type": "action", "action": action, "result": _sanitize(result)})
                 messages.append({"role": "assistant", "content": content})
+                time.sleep(0.5)
+                try:
+                    observation = backend.observe()
+                except Exception as exc:  # keep the loop honest: drop screenshot, note failure
+                    observation = {"screenshot": None, "error": f"observe failed: {exc}"}
+                if isinstance(observation.get("screenshot"), str) and Path(observation["screenshot"]).is_file():
+                    shots.append(observation["screenshot"])
+                log({"type": "observation", "observation": _sanitize(observation)})
                 messages.append(
                     {
                         "role": "user",
-                        "content": json.dumps({"action_result": _sanitize(result)}),
+                        "content": _observation_content(
+                            {
+                                "action_result": _sanitize(result),
+                                "observation": _sanitize(observation),
+                            },
+                            observation.get("screenshot"),
+                        ),
                     }
                 )
                 continue
@@ -257,7 +316,7 @@ class VisionAgentDriver(Driver):
             agent_error = "model budget/step cap reached before a verdict"
 
         if verdict is None:
-            return self._finish(
+            return finish(
                 run_dir,
                 "error",
                 [{"name": "vision_verdict", "result": "error", "detail": agent_error or "no verdict"}],
@@ -265,6 +324,7 @@ class VisionAgentDriver(Driver):
                 agent_error,
                 journal,
                 path,
+                shots=shots,
             )
 
         verdict_token = verdict.get("verdict")
@@ -291,7 +351,7 @@ class VisionAgentDriver(Driver):
         else:
             result = "error"
         log({"type": "verdict", "verdict": verdict_token, "reason": reason})
-        return self._finish(run_dir, result, assertions, verdict, None, journal, path, reason)
+        return finish(run_dir, result, assertions, verdict, None, journal, path, reason, shots=shots)
 
     def _finish(
         self,
@@ -303,8 +363,14 @@ class VisionAgentDriver(Driver):
         journal: Path,
         journey_path: Path,
         reason: str = "",
+        shots: list[str] | None = None,
     ) -> DriverResult:
         artifacts = [{"kind": "transcript", "path": "transcript.jsonl"}]
+        run_dir_path = Path(run_dir)
+        for shot in shots or []:
+            shot_path = Path(shot)
+            if shot_path.is_file() and shot_path.parent == run_dir_path:
+                artifacts.append({"kind": "observation_screenshot", "path": shot_path.name})
         if verdict is not None and isinstance(verdict.get("artifacts"), list):
             # Cited artifacts are recorded as references, not written by the model.
             artifacts.append({"kind": "cited_artifacts", "path": "cited_artifacts.json"})
@@ -385,5 +451,5 @@ def _sanitize(value: Any) -> Any:
     if isinstance(value, str):
         if _CREDENTIAL_VALUE_RE.search(value):
             return "[REDACTED]"
-        return value[:2000]
+        return value[:20000]
     return value
