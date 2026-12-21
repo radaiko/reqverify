@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "run_id": "ui-test-flow-abc1234-44444444",
+  "journey_id": "cutoff-order-blocked",
+  "requirement_ids": ["REQ-ORD-07"],
+  "layer": "simulator",
+  "platform": "ios-sim",
+  "result": "passed",
+  "assertions": [{"name": "visible", "result": "passed", "detail": "Bestellung geschlossen"}],
+  "artifacts": [
+    {"kind": "screenshot_before", "path": "artifacts/before.png"},
+    {"kind": "screenshot_after", "path": "artifacts/after.png"}
+  ],
+  "commit": "abc1234",
+  "dirty": false,
+  "pushed": true,
+  "build_id": "ios-abc1234",
+  "host": "mac-host",
+  "device_id": "SIM-1",
+  "os_version": "iOS 18.0",
+  "tool_versions": {"xcodebuild": "16.0"},
+  "started_at": "2026-01-01T10:00:00Z",
+  "ended_at": "2026-01-01T10:00:05Z"
+}

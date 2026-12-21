@@ -1,0 +1,7 @@
+schema_version: 1
+requirements:
+  source: markdown
+  path: requirements.md
+journeys:
+  - id: missing-required
+    reqs: [REQ-A-1]

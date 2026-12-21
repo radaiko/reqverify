@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "run_id": "unit-unpushed-abc1234-33333333",
+  "journey_id": "unit::test_unpushed",
+  "requirement_ids": ["REQ-A-3"],
+  "layer": "unit",
+  "platform": "local",
+  "result": "passed",
+  "assertions": [{"name": "test_unpushed", "result": "passed"}],
+  "artifacts": [],
+  "commit": "abc1234",
+  "dirty": false,
+  "pushed": false,
+  "build_id": "abc1234",
+  "host": "build-host",
+  "device_id": "local",
+  "os_version": "Linux 6.0",
+  "tool_versions": {"reqverify": "0.1.0", "python": "3.12.0"},
+  "started_at": "2026-01-01T10:00:00Z",
+  "ended_at": "2026-01-01T10:00:05Z"
+}
