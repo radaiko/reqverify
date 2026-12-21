@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "run_id": "unit-bad-1",
+  "journey_id": "unit::test_foo",
+  "requirement_ids": ["REQ-A-1"],
+  "layer": "unit",
+  "platform": "local",
+  "result": "passed",
+  "assertions": [{"name": "test_foo", "result": "passed"}],
+  "artifacts": [],
+  "dirty": false,
+  "pushed": true,
+  "os_version": "Linux 6.0",
+  "tool_versions": {},
+  "started_at": "2026-01-01T10:00:00Z",
+  "ended_at": "2026-01-01T10:00:05Z"
+}

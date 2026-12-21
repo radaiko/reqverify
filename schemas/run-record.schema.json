@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://reqverify.invalid/schemas/run-record.schema.json",
+  "title": "reqverify run record",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "journey_id",
+    "requirement_ids",
+    "layer",
+    "platform",
+    "result",
+    "assertions",
+    "artifacts",
+    "commit",
+    "dirty",
+    "pushed",
+    "build_id",
+    "host",
+    "device_id",
+    "os_version",
+    "tool_versions",
+    "started_at",
+    "ended_at"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "run_id": { "type": "string", "minLength": 1 },
+    "journey_id": { "type": "string", "minLength": 1 },
+    "requirement_ids": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "layer": { "type": "string", "minLength": 1 },
+    "platform": { "type": "string", "minLength": 1 },
+    "result": { "enum": ["passed", "failed", "skipped", "error"] },
+    "assertions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "result"],
+        "additionalProperties": true,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "result": { "enum": ["passed", "failed", "skipped", "error"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "path"],
+        "additionalProperties": true,
+        "properties": {
+          "kind": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "dirty": { "type": "boolean" },
+    "pushed": { "type": "boolean" },
+    "build_id": { "type": "string", "minLength": 1 },
+    "host": { "type": "string", "minLength": 1 },
+    "device_id": { "type": "string", "minLength": 1 },
+    "os_version": { "type": "string", "minLength": 1 },
+    "tool_versions": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "started_at": { "type": "string", "minLength": 1 },
+    "ended_at": { "type": "string", "minLength": 1 }
+  }
+}

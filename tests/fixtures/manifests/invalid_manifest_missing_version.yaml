@@ -1,0 +1,3 @@
+requirements:
+  source: markdown
+  path: requirements.md

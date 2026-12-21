@@ -1,0 +1,34 @@
+schema_version: 1
+requirements:
+  source: openspec
+  path: openspec/specs
+  id_pattern: "REQ-[A-Z]+-\\d+"
+test_roots:
+  - src/core/tests
+  - src/ui/model/tests
+layers: [unit, ui, simulator, emulator, physical-device, release, network-contract]
+journeys:
+  - id: cutoff-order-blocked
+    reqs: [REQ-ORD-07]
+    required: [unit, ui, simulator, emulator]
+    platforms:
+      ios-sim:
+        surface: simulator
+        driver: maestro
+        flow: verification/journeys/ios-cutoff-blocked.yaml
+        backend: local-simctl
+      android-emu:
+        surface: emulator
+        driver: maestro
+        flow: verification/journeys/android-cutoff-blocked.yaml
+        backend: local-adb
+    asserts:
+      - visible: "Bestellung geschlossen"
+      - mutation_log: {count: 0}
+      - screenshot_before_after: true
+  - id: reminder-background-delivery
+    reqs: [REQ-NTF-05]
+    required: [unit, simulator, physical-device]
+not_applicable:
+  - req: REQ-OBS-01
+    reason: legacy feature removed

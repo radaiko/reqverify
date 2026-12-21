@@ -1,7 +1,7 @@
 # Design
 
-Status: settled architecture, implementation not started. This document is authoritative
-for contracts, tiers and safety rules.
+Status: settled architecture, Milestones 0–1 (Tier 0) implemented. This document is
+authoritative for contracts, tiers and safety rules.
 
 ## 1. Problem
 
@@ -86,6 +86,9 @@ journeys:
 Requirements without an entry are `unclassified`. A journey only counts for a layer it
 declares in `required`.
 
+Optional top-level `not_applicable: [{req, reason}]` explicitly waives a requirement; the
+report shows the only `not_applicable` status for it and `check` excludes it from scope.
+
 ### 4.2 Run record — `run-record.schema.json`
 
 Required fields:
@@ -113,6 +116,14 @@ Rules:
 
 A requirement is `verified` only when every declared required layer has a non-provisional
 passing record on the same commit.
+
+Status precedence implemented in `report.py`: `not_applicable` → `unclassified` for IDs
+referenced (tags or manifest) but absent from the requirement source; otherwise a
+requirement with no manifest journey entry is `untraced` (no tags) or `unclassified`
+(tagged); with an entry, any non-provisional failing required layer is `failed`, passing
+required layers show the highest achieved layer token (even if not yet verified), and no
+non-provisional pass is `tagged_not_executed` (provisional-only evidence stays here and is
+flagged `provisional`). `ui` maps to `simulator_emulator_passed`.
 
 ### 4.4 CLI
 

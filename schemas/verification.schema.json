@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://reqverify.invalid/schemas/verification.schema.json",
+  "title": "reqverify manifest (verification.yaml)",
+  "type": "object",
+  "required": ["schema_version", "requirements"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "requirements": {
+      "type": "object",
+      "required": ["source", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "enum": ["openspec", "markdown", "yaml", "glob"] },
+        "path": { "type": "string", "minLength": 1 },
+        "id_pattern": { "type": "string", "minLength": 1 }
+      }
+    },
+    "test_roots": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "layers": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "journeys": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "type": "object",
+        "required": ["id", "reqs", "required"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "reqs": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "required": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "platforms": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["surface", "driver"],
+              "additionalProperties": false,
+              "properties": {
+                "surface": { "type": "string", "minLength": 1 },
+                "driver": { "type": "string", "minLength": 1 },
+                "flow": { "type": "string" },
+                "backend": { "type": "string" }
+              }
+            }
+          },
+          "asserts": {
+            "type": "array",
+            "items": { "type": "object" }
+          }
+        }
+      }
+    },
+    "not_applicable": {
+      "description": "Explicit per-requirement waiver with a reason.",
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "type": "object",
+        "required": ["req", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "req": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

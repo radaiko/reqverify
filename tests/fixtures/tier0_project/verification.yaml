@@ -1,0 +1,22 @@
+schema_version: 1
+requirements:
+  source: openspec
+  path: specs
+  id_pattern: "REQ-[A-Z]+-\\d+"
+test_roots:
+  - tests
+  - flows
+layers: [unit]
+journeys:
+  - id: traced-journey
+    reqs: [REQ-ORD-01]
+    required: [unit]
+  - id: tagged-journey
+    reqs: [REQ-ORD-02]
+    required: [unit]
+  - id: dirty-journey
+    reqs: [REQ-ORD-03]
+    required: [unit]
+  - id: missing-journey
+    reqs: [REQ-MISSING-01]
+    required: [unit]
