@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- CI workflow (`.github/workflows/check.yml`) running `make check` on Python 3.11–3.13;
+  `make lint` now also enforces `ruff format --check` when ruff is present.
+- `browser` optional extra now declares `playwright>=1.40` (it was an empty placeholder).
+- Playwright driver reports a clear error record when Chromium cannot launch (missing
+  browser binary or OS libraries) instead of raising a traceback.
+
 ## 0.1.0 — first runnable and testable release
 
 ### Added

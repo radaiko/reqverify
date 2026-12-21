@@ -105,7 +105,19 @@ class PlaywrightDriver(Driver):
             raise ValueError("Playwright journey needs `url` or `path`")
 
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=not options.get("headed", False))
+            try:
+                browser = pw.chromium.launch(headless=not options.get("headed", False))
+            except Exception as exc:
+                detail = (
+                    "Playwright could not launch Chromium; run `playwright install chromium` "
+                    "and install OS dependencies (e.g. `playwright install-deps chromium`): " + str(exc)[:600]
+                )
+                return DriverResult(
+                    result="error",
+                    assertions=[{"name": "browser_launch", "result": "error", "detail": detail}],
+                    artifacts=[],
+                    error=detail,
+                )
             page = browser.new_page(viewport={"width": 1280, "height": 800})
             backend = PlaywrightBackend(page)
             try:
