@@ -1,0 +1,27 @@
+schema_version: 1
+requirements:
+  source: markdown
+  path: requirements.md
+  id_pattern: "REQ-[A-Z]+-\\d+"
+test_roots:
+  - tests
+layers: [unit]
+journeys:
+  - id: add-task
+    reqs: [REQ-TODO-1]
+    required: [unit]
+    platforms:
+      local:
+        surface: process
+        driver: command
+        flow: verification/journeys/add-task.yaml
+        backend: command
+  - id: complete-task
+    reqs: [REQ-TODO-2]
+    required: [unit]
+    platforms:
+      local:
+        surface: process
+        driver: command
+        flow: verification/journeys/complete-task.yaml
+        backend: command

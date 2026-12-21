@@ -50,9 +50,7 @@ inline: {a: 1, b: [x, "y z"]}
         self.assertEqual(data["next"], 1)
 
     def test_nested_sequence_of_mappings(self):
-        data = yaml_lite.parse(
-            "items:\n  - id: a\n    values:\n      - 1\n      - 2\n  - id: b\n    empty:\n"
-        )
+        data = yaml_lite.parse("items:\n  - id: a\n    values:\n      - 1\n      - 2\n  - id: b\n    empty:\n")
         self.assertEqual(
             data,
             {"items": [{"id": "a", "values": [1, 2]}, {"id": "b", "empty": None}]},

@@ -15,9 +15,7 @@ class ManifestTest(unittest.TestCase):
             manifest.required_layers_for("REQ-ORD-07"),
             ["unit", "ui", "simulator", "emulator"],
         )
-        self.assertEqual(
-            manifest.required_layers_for("REQ-NTF-05"), ["unit", "simulator", "physical-device"]
-        )
+        self.assertEqual(manifest.required_layers_for("REQ-NTF-05"), ["unit", "simulator", "physical-device"])
         self.assertEqual(manifest.not_applicable, {"REQ-OBS-01": "legacy feature removed"})
 
     def test_default_id_pattern(self):

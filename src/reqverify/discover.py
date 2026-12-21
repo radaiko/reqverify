@@ -202,15 +202,17 @@ def discover_glob(root: Path, pattern_str: str, id_pattern: re.Pattern[str]) -> 
                 continue
             req_id = m.group(1)
             text = m.group(2).strip(" :-\u2013\u2014")
-            results.append(
-                {"id": req_id, "text": text, "source_path": _rel(file, root), "line": idx + 1}
-            )
+            results.append({"id": req_id, "text": text, "source_path": _rel(file, root), "line": idx + 1})
     return results
 
 
 def discover_requirements(root: Path, manifest: Manifest) -> list[dict[str, Any]]:
     pattern = re.compile(manifest.id_pattern)
-    base = (root / manifest.requirements_path).resolve() if not Path(manifest.requirements_path).is_absolute() else Path(manifest.requirements_path)
+    base = (
+        (root / manifest.requirements_path).resolve()
+        if not Path(manifest.requirements_path).is_absolute()
+        else Path(manifest.requirements_path)
+    )
     source = manifest.requirements_source
     if source == "markdown":
         reqs = discover_markdown(base, pattern, root)
@@ -265,9 +267,7 @@ def _comment_part(line: str, lang: str | None = None) -> str | None:
         else:
             if ch in ('"', "'"):
                 quote = ch
-            elif ch in markers or (
-                ch == "/" and i + 1 < len(line) and line[i + 1] == "/" and "//" in markers
-            ):
+            elif ch in markers or (ch == "/" and i + 1 < len(line) and line[i + 1] == "/" and "//" in markers):
                 return line[i:]
         i += 1
     return None

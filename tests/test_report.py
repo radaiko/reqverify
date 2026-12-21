@@ -191,9 +191,7 @@ class StatusBranchTest(unittest.TestCase):
         self.assertEqual(report["requirements"][0]["status"], "untraced")
 
     def test_entry_without_tags_or_records_tagged_not_executed(self):
-        report, _ = self._report(
-            [{"id": "j", "reqs": ["REQ-A-1"], "required": ["unit"]}], [_req("REQ-A-1")], [], []
-        )
+        report, _ = self._report([{"id": "j", "reqs": ["REQ-A-1"], "required": ["unit"]}], [_req("REQ-A-1")], [], [])
         self.assertEqual(report["requirements"][0]["status"], "tagged_not_executed")
 
     def test_not_applicable_excluded_from_scope(self):
@@ -207,9 +205,7 @@ class StatusBranchTest(unittest.TestCase):
         self.assertEqual(failing_rows(report), [])
 
     def test_unknown_referenced_requirement_unclassified(self):
-        report, _ = self._report(
-            [{"id": "j", "reqs": ["REQ-MISSING-1"], "required": ["unit"]}], [], [], []
-        )
+        report, _ = self._report([{"id": "j", "reqs": ["REQ-MISSING-1"], "required": ["unit"]}], [], [], [])
         row = report["requirements"][0]
         self.assertEqual(row["id"], "REQ-MISSING-1")
         self.assertEqual(row["status"], "unclassified")

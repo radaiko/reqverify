@@ -60,7 +60,10 @@
                 "surface": { "type": "string", "minLength": 1 },
                 "driver": { "type": "string", "minLength": 1 },
                 "flow": { "type": "string" },
-                "backend": { "type": "string" }
+                "backend": { "type": "string" },
+                "layer": { "type": "string", "minLength": 1 },
+                "base_url": { "type": "string" },
+                "options": { "type": "object" }
               }
             }
           },

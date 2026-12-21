@@ -84,9 +84,7 @@ def validate_record(
     if record.get("result") == "passed" and record.get("layer") in SCREENSHOT_LAYERS:
         for needed in REQUIRED_SCREENSHOT_KINDS:
             if needed not in kinds:
-                errors.append(
-                    f"$: passed {record['layer']} record must include a {needed!r} artifact"
-                )
+                errors.append(f"$: passed {record['layer']} record must include a {needed!r} artifact")
 
     if base_dir is not None:
         base_dir = Path(base_dir)
@@ -158,9 +156,7 @@ def load_records(runs_dir: Path | str) -> tuple[list[dict[str, Any]], list[dict[
 
 def _git(root: Path, *args: str) -> str | None:
     try:
-        proc = subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, text=True, timeout=15, check=False
-        )
+        proc = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=15, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:

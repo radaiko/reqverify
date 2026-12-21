@@ -96,11 +96,7 @@ def build_report(
         ] or [r for r in provisional if r.get("result") == "passed"]
 
         verified_commit: str | None = None
-        if (
-            required_layers
-            and len(passed_layers) == len(required_layers)
-            and not failed_layers
-        ):
+        if required_layers and len(passed_layers) == len(required_layers) and not failed_layers:
             verified_commit = _common_commit(per_layer_commits)
 
         if req_id in manifest.not_applicable:

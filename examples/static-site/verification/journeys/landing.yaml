@@ -1,0 +1,4 @@
+path: index.html
+steps:
+  - assert_visible: "Verified by reqverify"
+  - assert_text: "static site example"

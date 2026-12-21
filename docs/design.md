@@ -100,6 +100,10 @@ os_version, tool_versions{}, started_at, ended_at`
 Rules:
 
 - `result` ∈ `passed | failed | skipped | error`.
+- A signed manual checklist is recorded as a `manual` layer record via
+  `reqverify record --checklist <file>`; unchecked items or a missing signer are refused.
+  This is additive to schema_version 1 (artifacts use kind `manual_checklist`).
+
 - `dirty: true` or `pushed: false` ⇒ the record is **provisional**; `report`/`check` never
   count it as verified.
 - A `passed` `ui`/`simulator`/`emulator`/`physical-device` record must reference existing

@@ -1,5 +1,28 @@
-"""Drivers execute a journey on a backend and produce run records.
+"""Driver registry. Optional drivers import third-party packages lazily."""
 
-Tier 0 uses no driver; the `command` driver arrives in Milestone 2, `maestro`
-and `playwright` in Milestone 3 and `vision_agent` in Milestone 4.
-"""
+from __future__ import annotations
+
+from .base import Driver, DriverResult, DriverUnavailable
+
+
+def get_driver(name: str) -> Driver:
+    if name == "command":
+        from .command import CommandDriver
+
+        return CommandDriver()
+    if name == "playwright":
+        from .playwright import PlaywrightDriver
+
+        return PlaywrightDriver()
+    if name == "maestro":
+        from .maestro import MaestroDriver
+
+        return MaestroDriver()
+    if name == "vision_agent":
+        from .vision_agent import VisionAgentDriver
+
+        return VisionAgentDriver()
+    raise DriverUnavailable(f"unknown driver {name!r}")
+
+
+__all__ = ["Driver", "DriverResult", "DriverUnavailable", "get_driver"]

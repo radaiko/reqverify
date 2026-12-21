@@ -369,9 +369,7 @@ class _Parser:
             items.append(_parse_scalar(rest, line.lineno))
         return items
 
-    def _parse_mapping_entry(
-        self, mapping: dict[str, Any], key: str, val: str, indent: int, lineno: int
-    ) -> None:
+    def _parse_mapping_entry(self, mapping: dict[str, Any], key: str, val: str, indent: int, lineno: int) -> None:
         if key in mapping:
             raise YamlError(f"duplicate key {key!r}", lineno)
         if val in ("|", ">", "|-", ">-", "|+", ">+"):
@@ -480,7 +478,5 @@ def parse_multi(text: str) -> list[Any]:
             continue
         docs[-1].append(raw)
     return [
-        parse("\n".join(doc))
-        for doc in docs
-        if any(line.strip() and not line.strip().startswith("#") for line in doc)
+        parse("\n".join(doc)) for doc in docs if any(line.strip() and not line.strip().startswith("#") for line in doc)
     ]

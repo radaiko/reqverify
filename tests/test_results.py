@@ -47,9 +47,7 @@ class JUnitTest(unittest.TestCase):
             path = Path(tmp) / "r.xml"
             path.write_text(xml)
             cases = parse_junit(path)
-        self.assertEqual(
-            [c["status"] for c in cases], ["failed", "error", "skipped", "passed"]
-        )
+        self.assertEqual([c["status"] for c in cases], ["failed", "error", "skipped", "passed"])
 
     def test_dtd_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

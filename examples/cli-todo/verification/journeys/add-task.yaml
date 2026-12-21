@@ -1,0 +1,11 @@
+variables:
+  title: "buy milk"
+steps:
+  - run: "python3 {{root}}/todo.py --file {{workdir}}/todo.json add '{{title}}'"
+    assert_exit: 0
+    assert_stdout: "Added: {{title}}"
+  - read_file: todo.json
+    assert_file_contains: "{{title}}"
+  - run: "python3 {{root}}/todo.py --file {{workdir}}/todo.json list"
+    assert_exit: 0
+    assert_stdout: "{{title}}"

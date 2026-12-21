@@ -1,0 +1,10 @@
+# Deliberately failing journey: the CLI prints "marked done" but the requirement
+# (and this assertion) expects the user-facing "Completed task" confirmation.
+steps:
+  - run: "python3 {{root}}/todo.py --file {{workdir}}/todo.json add 'buy milk'"
+    assert_exit: 0
+  - run: "python3 {{root}}/todo.py --file {{workdir}}/todo.json complete 1"
+    assert_exit: 0
+    assert_stdout: "Completed task"
+  - read_file: todo.json
+    assert_file_contains: '"done": true'

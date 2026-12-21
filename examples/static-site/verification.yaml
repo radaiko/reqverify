@@ -1,0 +1,18 @@
+schema_version: 1
+requirements:
+  source: markdown
+  path: requirements.md
+  id_pattern: "REQ-[A-Z]+-\\d+"
+test_roots:
+  - tests
+layers: [ui]
+journeys:
+  - id: landing-page
+    reqs: [REQ-SITE-1]
+    required: [ui]
+    platforms:
+      local:
+        surface: browser
+        driver: playwright
+        flow: verification/journeys/landing.yaml
+        backend: playwright

@@ -92,20 +92,14 @@ class TagScannerTest(unittest.TestCase):
         tests = root / "tests"
         tests.mkdir()
         (tests / "sample.rs").write_text(
-            "// @req REQ-A-1\n#[test]\nfn test_rust_works() {}\n\n"
-            "// @req REQ-A-2\nfn helper() {}\n"
+            "// @req REQ-A-1\n#[test]\nfn test_rust_works() {}\n\n// @req REQ-A-2\nfn helper() {}\n"
         )
         (tests / "test_app.py").write_text(
-            "# @req REQ-A-1\n"
-            "# @req REQ-Z-9\n"
-            "def test_python_works():\n    pass\n\n"
-            "# @req REQ-A-3\nCONSTANT = 1\n"
+            "# @req REQ-A-1\n# @req REQ-Z-9\ndef test_python_works():\n    pass\n\n# @req REQ-A-3\nCONSTANT = 1\n"
         )
         (tests / "AppTest.kt").write_text("// @req REQ-A-1\n@Test\nfun testKotlinWorks() {}\n")
         (tests / "AppTests.swift").write_text("// @req REQ-A-1\nfunc testSwiftWorks() {}\n")
-        (tests / "test_shell.sh").write_text(
-            "# @req REQ-A-1\ntest_shell_works() {\n  true\n}\n"
-        )
+        (tests / "test_shell.sh").write_text("# @req REQ-A-1\ntest_shell_works() {\n  true\n}\n")
         flows = tests / "flows"
         flows.mkdir()
         (flows / "login.yaml").write_text("# @req REQ-A-2\nappId: com.example\n")

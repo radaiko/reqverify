@@ -162,13 +162,9 @@ class RecordCliTest(unittest.TestCase):
             )
             (project / "requirements.md").write_text("# REQ-A-1 Does the thing\n")
             (project / "tests").mkdir()
-            (project / "tests" / "lib.rs").write_text(
-                "// @req REQ-A-1\n#[test]\nfn test_thing() {}\n"
-            )
+            (project / "tests" / "lib.rs").write_text("// @req REQ-A-1\n#[test]\nfn test_thing() {}\n")
             results = project / "libtest.jsonl"
-            results.write_text(
-                json.dumps({"type": "test", "event": "ok", "name": "crate::test_thing"}) + "\n"
-            )
+            results.write_text(json.dumps({"type": "test", "event": "ok", "name": "crate::test_thing"}) + "\n")
             proc = run_cli(
                 [
                     "record",
@@ -207,12 +203,8 @@ class RecordCliTest(unittest.TestCase):
             )
             (project / "requirements.md").write_text("# REQ-A-1 Works\n")
             (project / "tests").mkdir()
-            (project / "tests" / "test_a.py").write_text(
-                "# @req REQ-A-1\ndef test_works():\n    pass\n"
-            )
-            (project / "results.xml").write_text(
-                '<testsuite><testcase classname="t" name="test_works"/></testsuite>'
-            )
+            (project / "tests" / "test_a.py").write_text("# @req REQ-A-1\ndef test_works():\n    pass\n")
+            (project / "results.xml").write_text('<testsuite><testcase classname="t" name="test_works"/></testsuite>')
             run_cli(
                 [
                     "record",
@@ -232,12 +224,120 @@ class RecordCliTest(unittest.TestCase):
             self.assertTrue(json.loads(check.stdout)["ok"])
 
 
-class StubCommandsTest(unittest.TestCase):
-    def test_init_and_run_are_stubs(self):
+class ExampleCliTodoTest(unittest.TestCase):
+    def test_example_runs_end_to_end_with_one_verified_one_failed(self):
+        import shutil
+
+        from tests.support import ROOT
+
+        source = ROOT / "examples" / "cli-todo"
         with tempfile.TemporaryDirectory() as tmp:
-            proc = run_cli(["init", "--root", tmp], Path(tmp))
-            self.assertEqual(proc.returncode, 2)
-            self.assertIn("not implemented", proc.stderr)
+            project = Path(tmp) / "cli-todo"
+            shutil.copytree(source, project, ignore=shutil.ignore_patterns("runs", "__pycache__"))
+            run = run_cli(
+                [
+                    "run",
+                    "--root",
+                    str(project),
+                    "--commit",
+                    "abc1234",
+                    "--clean",
+                    "--pushed",
+                    "--host",
+                    "example",
+                    "--json",
+                ],
+                project,
+            )
+            self.assertEqual(run.returncode, 1, run.stderr + run.stdout)
+            runs = json.loads(run.stdout)["runs"]
+            self.assertEqual(
+                {r["journey_id"]: r["result"] for r in runs}, {"add-task": "passed", "complete-task": "failed"}
+            )
+            report = json.loads(run_cli(["report", "--root", str(project), "--json"], project).stdout)
+            by_id = {r["id"]: r for r in report["requirements"]}
+            self.assertEqual(by_id["REQ-TODO-1"]["status"], "unit_passed")
+            self.assertTrue(by_id["REQ-TODO-1"]["verified"])
+            self.assertEqual(by_id["REQ-TODO-2"]["status"], "failed")
+            self.assertFalse(by_id["REQ-TODO-2"]["verified"])
+
+
+class StaticSitePlaywrightHintTest(unittest.TestCase):
+    def test_static_site_without_playwright_fails_with_install_hint(self):
+        import os
+        import shutil
+        import subprocess
+        import sys
+
+        from tests.support import ROOT, SRC
+
+        # Run in a subprocess whose import of playwright is blocked, mirroring a
+        # machine without the optional browser extra.
+        code = (
+            "import builtins, runpy, sys\n"
+            "orig = builtins.__import__\n"
+            "def blocked(name, globals=None, locals=None, fromlist=(), level=0):\n"
+            "    if level == 0 and (name == 'playwright' or name.startswith('playwright.')):\n"
+            "        raise ImportError('blocked for test')\n"
+            "    return orig(name, globals, locals, fromlist, level)\n"
+            "builtins.__import__ = blocked\n"
+            "sys.argv = ['reqverify', 'run', '--root', sys.argv[1], '--commit', 'abc1234', '--clean', '--pushed']\n"
+            "from reqverify.cli import main\n"
+            "sys.exit(main())\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "static-site"
+            shutil.copytree(ROOT / "examples" / "static-site", project)
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(SRC)
+            proc = subprocess.run(
+                [sys.executable, "-c", code, str(project)],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+                timeout=60,
+            )
+            self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+            self.assertIn("playwright is not installed", proc.stderr)
+            self.assertIn("reqverify[browser]", proc.stderr)
+            self.assertIn("playwright install chromium", proc.stderr)
+
+
+class StubCommandsTest(unittest.TestCase):
+    def test_init_scaffolds_and_run_needs_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proc = run_cli(["init", "--root", str(root), "--json"], root)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["requirement_id"], "REQ-DEMO-1")
+            self.assertTrue((root / "verification.yaml").exists())
+            self.assertTrue((root / "requirements.md").exists())
+            self.assertTrue((root / "verification" / "journeys" / "example.yaml").exists())
+            # init refuses to overwrite an existing manifest
+            again = run_cli(["init", "--root", str(root)], root)
+            self.assertEqual(again.returncode, 2)
+            # scaffolded journey runs and verifies the example requirement
+            run = run_cli(
+                [
+                    "run",
+                    "--root",
+                    str(root),
+                    "--commit",
+                    "abc1234",
+                    "--clean",
+                    "--pushed",
+                    "--json",
+                ],
+                root,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+            check = run_cli(["check", "--root", str(root)], root)
+            self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+    def test_run_without_manifest_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
             proc = run_cli(["run", "--root", tmp], Path(tmp))
             self.assertEqual(proc.returncode, 2)
 
