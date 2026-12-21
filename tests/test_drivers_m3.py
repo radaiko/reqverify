@@ -181,6 +181,59 @@ class PlaywrightAbsenceTest(unittest.TestCase):
         finally:
             builtins.__import__ = original
 
+    def test_browser_launch_failure_returns_error_not_traceback(self):
+        import sys
+        import types
+
+        class _Chromium:
+            def launch(self, **kwargs):
+                raise RuntimeError("libatk-1.0.so.0: cannot open shared object file")
+
+        class _Pw:
+            chromium = _Chromium()
+
+        class _Ctx:
+            def __enter__(self):
+                return _Pw()
+
+            def __exit__(self, *exc):
+                return False
+
+        parent = types.ModuleType("playwright")
+        module = types.ModuleType("playwright.sync_api")
+        module.sync_playwright = lambda: _Ctx()
+        parent.sync_api = module  # type: ignore[attr-defined]
+        old_parent = sys.modules.get("playwright")
+        old_module = sys.modules.get("playwright.sync_api")
+        sys.modules["playwright"] = parent
+        sys.modules["playwright.sync_api"] = module
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                _flow(root, "path: index.html\nsteps:\n  - assert_visible: hi\n")
+                result = PlaywrightDriver().execute(
+                    "verification/journeys/flow.yaml",
+                    root=root,
+                    platform="local",
+                    config={},
+                    variables={},
+                    run_dir=root / "run",
+                    workdir=root / "work",
+                )
+                self.assertEqual(result.result, "error")
+                self.assertIn("playwright install chromium", result.error or "")
+                self.assertIn("playwright install-deps chromium", result.error or "")
+                self.assertIn("libatk", result.assertions[0]["detail"])
+        finally:
+            if old_parent is None:
+                sys.modules.pop("playwright", None)
+            else:
+                sys.modules["playwright"] = old_parent
+            if old_module is None:
+                sys.modules.pop("playwright.sync_api", None)
+            else:
+                sys.modules["playwright.sync_api"] = old_module
+
     def test_driver_raises_install_hint_when_dependency_missing(self):
         import builtins
 
