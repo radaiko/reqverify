@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `device-gateway` backend and `maestro-gateway` driver: run full Maestro YAML flows
+  through an MCP device-gateway server (`acquire`/`app`/`look`/`act`/`flow`/`release`),
+  record `device_id`/`host`/`os_version` from the lease, and store before/after
+  screenshots plus `flow_output.json`. See `docs/backends/device-gateway.md`.
+
 ## 0.1.1
 
 - CI workflow (`.github/workflows/check.yml`) running `make check` on Python 3.11–3.13;
