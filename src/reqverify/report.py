@@ -207,6 +207,7 @@ def build_report(
     counts = Counter(row["status"] for row in rows)
     return {
         "schema_version": 1,
+        "target_commit": target_commit,
         "requirements": rows,
         "invalid_records": invalid_records,
         "summary": {
