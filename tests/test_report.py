@@ -161,18 +161,33 @@ class StatusBranchTest(unittest.TestCase):
         self.assertEqual(row["error_layers"], ["simulator"])
         self.assertEqual(row["failed_layers"], [])
 
-    def test_error_plus_pass_in_same_layer_is_blocked_not_verified(self):
+    def test_later_pass_same_layer_and_commit_supersedes_error(self):
+        passed = _record(["REQ-A-1"], "simulator", result="passed", run_id="r1", commit="abc1234")
+        passed["ended_at"] = "2026-01-01T00:05:00Z"
+        errored = _record(["REQ-A-1"], "simulator", result="error", run_id="r2", commit="abc1234")
+        errored["ended_at"] = "2026-01-01T00:01:00Z"
         report, _ = self._report(
             [{"id": "j", "reqs": ["REQ-A-1"], "required": ["simulator"]}],
             [_req("REQ-A-1")],
             [_tag("REQ-A-1")],
-            [
-                _record(["REQ-A-1"], "simulator", result="passed", run_id="r1", commit="abc1234"),
-                _record(["REQ-A-1"], "simulator", result="error", run_id="r2", commit="abc1234"),
-            ],
+            [passed, errored],
         )
         row = report["requirements"][0]
-        # env error is recorded on the row and blocks verification
+        self.assertTrue(row["verified"])
+        self.assertEqual(row["error_layers"], [])
+
+    def test_error_newer_than_pass_blocks_verification(self):
+        passed = _record(["REQ-A-1"], "simulator", result="passed", run_id="r1", commit="abc1234")
+        passed["ended_at"] = "2026-01-01T00:01:00Z"
+        errored = _record(["REQ-A-1"], "simulator", result="error", run_id="r2", commit="abc1234")
+        errored["ended_at"] = "2026-01-01T00:05:00Z"
+        report, _ = self._report(
+            [{"id": "j", "reqs": ["REQ-A-1"], "required": ["simulator"]}],
+            [_req("REQ-A-1")],
+            [_tag("REQ-A-1")],
+            [passed, errored],
+        )
+        row = report["requirements"][0]
         self.assertFalse(row["verified"])
         self.assertEqual(row["error_layers"], ["simulator"])
 

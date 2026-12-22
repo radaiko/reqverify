@@ -89,8 +89,17 @@ def build_report(
             failures = [r for r in layer_records if r.get("result") == "failed"]
             # An `error` record is an environment/infrastructure failure of the run, not a
             # product assertion failure: it blocks the layer but does not mark the
-            # requirement failed.
-            infra_errors = [r for r in layer_records if r.get("result") == "error"]
+            # requirement failed. A later passing run of the same layer on the same
+            # commit supersedes an error (the environment worked; the result exists).
+            infra_errors = []
+            for err in (r for r in layer_records if r.get("result") == "error"):
+                err_end = str(err.get("ended_at") or "")
+                superseded = any(
+                    p.get("commit") == err.get("commit") and str(p.get("ended_at") or "") >= err_end
+                    for p in passes
+                )
+                if not superseded:
+                    infra_errors.append(err)
             if passes:
                 passed_layers.append(layer)
                 per_layer_commits[layer] = {r["commit"] for r in passes}
