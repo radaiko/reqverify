@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- device-gateway/maestro-gateway hardening: verify `app install` via `app list`
+  (clear error + lease release when the install silently no-ops), retry Maestro driver
+  startup timeouts (`retries`, `retry_delay`), classify infrastructure symptoms as
+  environment `error` records, and an optional launch-only `preflight`.
+- report: records with result `error` (environment/infrastructure failure) no longer mark a requirement `failed`; they set status `error` with `error_layers`, block verification, and are shown in a separate ERROR column; `app list` verification now also handles iOS content-only JSON lists.
+- report/check: `--commit <sha>` restricts evidence to that commit so stale passes cannot verify a target; report shows the newest verified common commit; a later same-commit pass supersedes an environment error.
+- `vision_agent` driver: sends observation screenshots to the model as `image_url`
+  data URLs, re-observes after every action, records `observation_screenshot`
+  artifacts, closes the backend it created, and the `device-gateway` backend now works
+  with it via `make_backend` (`observe()` = tree + screenshot, actions `launch`,
+  `tap`, `type`, `key`, `swipe`).
+- `device-gateway` backend and `maestro-gateway` driver: run full Maestro YAML flows
+  through an MCP device-gateway server (`acquire`/`app`/`look`/`act`/`flow`/`release`),
+  record `device_id`/`host`/`os_version` from the lease, and store before/after
+  screenshots plus `flow_output.json`. See `docs/backends/device-gateway.md`.
+
 ## 0.1.1
 
 - CI workflow (`.github/workflows/check.yml`) running `make check` on Python 3.11–3.13;

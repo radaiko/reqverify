@@ -52,7 +52,7 @@ python3 -m reqverify report --root examples/cli-todo
 python3 -m reqverify run --root examples/static-site --commit abc1234 --clean --pushed
 ```
 
-The Playwright journey asserts visible text and captures before/after screenshots. Without the optional `[browser]` extra the command fails with an install hint (`pip install 'reqverify[browser]'` + `playwright install chromium`) and exit code 2, not a traceback. Device drivers: `maestro` (flow YAML, `@req` comment tags, before/after screenshots, optional mutation-log artifact) over `local-simctl`, `local-adb` or `mcp-http`; screenshot baselines live in `verification/baselines/<platform>/` and are opt-in (`compare_baseline: true`). See [`docs/backends/`](docs/backends/).
+The Playwright journey asserts visible text and captures before/after screenshots. Without the optional `[browser]` extra the command fails with an install hint (`pip install 'reqverify[browser]'` + `playwright install chromium`) and exit code 2, not a traceback. Device drivers: `maestro` (flow YAML, `@req` comment tags, before/after screenshots, optional mutation-log artifact) over `local-simctl`, `local-adb` or `mcp-http`; screenshot baselines live in `verification/baselines/<platform>/` and are opt-in (`compare_baseline: true`). A `maestro-gateway` driver hands the whole flow to an MCP device-gateway server (real Maestro on the device, full command language) — see [`docs/backends/device-gateway.md`](docs/backends/device-gateway.md). See [`docs/backends/`](docs/backends/).
 
 ### Tier 3 — vision agent (optional)
 

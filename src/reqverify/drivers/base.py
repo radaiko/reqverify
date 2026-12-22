@@ -17,6 +17,9 @@ class DriverResult:
     artifacts: list[dict[str, str]] = field(default_factory=list)
     error: str | None = None
     requirement_ids: list[str] = field(default_factory=list)
+    device_id: str | None = None
+    host: str | None = None
+    os_version: str | None = None
 
 
 class Driver:

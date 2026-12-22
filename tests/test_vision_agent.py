@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -63,6 +64,17 @@ class FakeVisionBackend(Backend):
             target.write_bytes(b"PNG")
             self.screenshot = str(target)
         return {"ok": True, "echo": action}
+
+
+class ScreenshotBackend(FakeVisionBackend):
+    def __init__(self, shot: Path):
+        super().__init__()
+        self.shot = shot
+        self.observations = 0
+
+    def observe(self):
+        self.observations += 1
+        return {"screenshot": str(self.shot), "tree": {"visible_texts": ["Welcome"]}}
 
 
 def _write_journey(root: Path, checks: list[str], extra: str = "") -> Path:
@@ -201,6 +213,49 @@ class VisionLoopTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_observation_screenshot_is_sent_as_image_and_refreshed_after_action(self):
+        server, base_url, calls = _start_model(
+            [
+                {"action": {"type": "tap", "text": "Add"}},
+                {"verdict": "passed", "reason": "seen", "assertions": [{"name": "a", "result": "passed"}]},
+            ]
+        )
+        try:
+            os.environ["REQVERIFY_MODEL_BASE_URL"] = base_url
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                _write_journey(root, ["Welcome screen is visible"])
+                shot = root / "shot.png"
+                shot.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+                run_dir = root / "run"
+                backend = ScreenshotBackend(shot)
+                result = VisionAgentDriver().execute(
+                    "verification/journeys/explore.yaml",
+                    root=root,
+                    platform="mock-phone",
+                    config=_cfg(sandbox=True, allowed_hosts=["127.0.0.1"], max_steps=3),
+                    variables={"journey_id": "explore"},
+                    run_dir=run_dir,
+                    workdir=run_dir / "work",
+                    backend=backend,
+                )
+                self.assertEqual(result.result, "passed", result.assertions)
+                # one observation up front and one refresh after the action
+                self.assertEqual(backend.observations, 2)
+                first_user = calls[0]["body"]["messages"][1]["content"]
+                self.assertIsInstance(first_user, list)
+                self.assertEqual(first_user[1]["type"], "image_url")
+                self.assertTrue(first_user[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+                second_user = calls[1]["body"]["messages"][3]["content"]
+                self.assertIsInstance(second_user, list)
+                self.assertIn("action_result", second_user[0]["text"])
+                self.assertEqual(second_user[1]["type"], "image_url")
+                transcript = (run_dir / "transcript.jsonl").read_text(encoding="utf-8")
+                self.assertNotIn("base64,", transcript)
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_step_cap_produces_error_and_transcript(self):
         server, base_url, _ = _start_model(
             [{"action": {"type": "tap", "text": "one"}}, {"action": {"type": "tap", "text": "two"}}]
@@ -224,6 +279,39 @@ class VisionLoopTest(unittest.TestCase):
                 self.assertEqual(result.result, "error")
                 self.assertIn("step cap", result.error or "")
                 self.assertTrue((run_dir / "transcript.jsonl").exists())
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_owned_backend_is_closed_even_on_guardrail_refusal(self):
+        server, base_url, _ = _start_model([{"action": {"type": "type", "text": "password=hunter2"}}])
+        closed = {"closed": False}
+
+        class ClosingBackend(FakeVisionBackend):
+            def close(self):
+                closed["closed"] = True
+
+        backend = ClosingBackend()
+        try:
+            os.environ["REQVERIFY_MODEL_BASE_URL"] = base_url
+            with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch(
+                "reqverify.drivers.vision_agent.make_backend", return_value=backend
+            ):
+                root = Path(tmp)
+                _write_journey(root, ["never send credentials"])
+                run_dir = root / "run"
+                result = VisionAgentDriver().execute(
+                    "verification/journeys/explore.yaml",
+                    root=root,
+                    platform="p",
+                    config=_cfg(sandbox=True, allowed_hosts=["127.0.0.1"], max_steps=1)
+                    | {"backend": "device-gateway"},
+                    variables={"journey_id": "explore"},
+                    run_dir=run_dir,
+                    workdir=run_dir / "work",
+                )
+                self.assertEqual(result.result, "error")
+                self.assertTrue(closed["closed"])
         finally:
             server.shutdown()
             server.server_close()

@@ -94,6 +94,12 @@ def execute_platform(
     }
     if result.error:
         record["error"] = result.error
+    if result.device_id:
+        record["device_id"] = result.device_id
+    if result.host:
+        record["host"] = result.host
+    if result.os_version:
+        record["os_version"] = result.os_version
     write_record(record, runs_dir)
     # Store a convenience copy of the record path for callers/tests.
     record["_path"] = (run_dir / "record.json").as_posix()

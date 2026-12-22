@@ -18,6 +18,10 @@ def get_driver(name: str) -> Driver:
         from .maestro import MaestroDriver
 
         return MaestroDriver()
+    if name == "maestro-gateway":
+        from .maestro_gateway import MaestroGatewayDriver
+
+        return MaestroGatewayDriver()
     if name == "vision_agent":
         from .vision_agent import VisionAgentDriver
 

@@ -187,7 +187,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     return 0
 
 
-def _report_payload(root: Path) -> dict[str, Any]:
+def _report_payload(root: Path, target_commit: str | None = None) -> dict[str, Any]:
     manifest = _load(root)
     discovery = discover_all(root, manifest)
     records, invalid = load_records(root / RUNS_DIR)
@@ -197,12 +197,13 @@ def _report_payload(root: Path) -> dict[str, Any]:
         discovery.tags,
         records,
         invalid_records=invalid,
+        target_commit=target_commit,
     )
 
 
 def cmd_report(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
-    report = _report_payload(root)
+    report = _report_payload(root, getattr(args, "commit", None))
     if args.json:
         _emit(report, True)
     else:
@@ -212,7 +213,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 def cmd_check(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
-    report = _report_payload(root)
+    report = _report_payload(root, args.commit)
     failures = failing_rows(report)
     invalid = report.get("invalid_records", [])
     if args.json:
@@ -412,11 +413,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_report = sub.add_parser("report", help="print the per-requirement verdict matrix")
     p_report.add_argument("--root", default=".")
+    p_report.add_argument("--commit", help="only count records of this commit as evidence")
     p_report.add_argument("--json", action="store_true")
     p_report.set_defaults(func=cmd_report)
 
     p_check = sub.add_parser("check", help="exit non-zero when a required layer is missing")
     p_check.add_argument("--root", default=".")
+    p_check.add_argument("--commit", help="only count records of this commit as evidence")
     p_check.add_argument("--json", action="store_true")
     p_check.set_defaults(func=cmd_check)
 

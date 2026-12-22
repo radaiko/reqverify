@@ -6,6 +6,7 @@ inside backend implementations.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,18 @@ def make_backend(name: str, config: dict[str, Any], run_dir: Path) -> Backend:
         from .local_adb import LocalAdbBackend
 
         return LocalAdbBackend(serial=options.get("serial"), artifact_dir=run_dir, tool=options.get("tool", "adb"))
+    if name == "device-gateway":
+        from .device_gateway import DeviceGatewayBackend
+
+        return DeviceGatewayBackend(
+            serial=options.get("serial"),
+            platform=options.get("platform"),
+            kind=str(options.get("kind") or "simulator"),
+            build_id=options.get("build_id") or os.environ.get("REQVERIFY_GATEWAY_BUILD_ID"),
+            bundle_id=options.get("bundle_id"),
+            artifact_dir=run_dir,
+            url=options.get("url"),
+        )
     if name == "mcp-http":
         from .mcp_http import McpHttpBackend
 
