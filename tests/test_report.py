@@ -90,9 +90,9 @@ class FixtureProjectReportTest(unittest.TestCase):
 
 
 class StatusBranchTest(unittest.TestCase):
-    def _report(self, journeys, requirements, tags, records, not_applicable=None):
+    def _report(self, journeys, requirements, tags, records, not_applicable=None, target_commit=None):
         manifest = _manifest(journeys, not_applicable)
-        return build_report(manifest, requirements, tags, records), manifest
+        return build_report(manifest, requirements, tags, records, target_commit=target_commit), manifest
 
     def test_missing_required_layer_not_verified(self):
         report, _ = self._report(
@@ -131,6 +131,41 @@ class StatusBranchTest(unittest.TestCase):
         row = report["requirements"][0]
         self.assertFalse(row["verified"])
         self.assertIsNone(row["verified_commit"])
+
+    def test_target_commit_ignores_stale_other_commit_passes(self):
+        records = [
+            _record(["REQ-A-1"], "unit", commit="aaa1111", run_id="r1"),
+            _record(["REQ-A-1"], "simulator", commit="aaa1111", run_id="r2"),
+            _record(["REQ-A-1"], "unit", commit="bbb2222", run_id="r3"),
+        ]
+        report, _ = self._report(
+            [{"id": "j", "reqs": ["REQ-A-1"], "required": ["unit", "simulator"]}],
+            [_req("REQ-A-1")],
+            [_tag("REQ-A-1")],
+            records,
+            target_commit="bbb2222",
+        )
+        row = report["requirements"][0]
+        self.assertEqual(report["target_commit"], "bbb2222")
+        self.assertFalse(row["verified"])
+        self.assertEqual(row["passed_layers"], ["unit"])
+        self.assertEqual(row["missing_layers"], ["simulator"])
+
+    def test_newest_common_commit_is_reported(self):
+        report, _ = self._report(
+            [{"id": "j", "reqs": ["REQ-A-1"], "required": ["unit", "simulator"]}],
+            [_req("REQ-A-1")],
+            [_tag("REQ-A-1")],
+            [
+                _record(["REQ-A-1"], "unit", commit="aaa1111", run_id="r1"),
+                _record(["REQ-A-1"], "simulator", commit="aaa1111", run_id="r2"),
+                _record(["REQ-A-1"], "unit", commit="bbb2222", run_id="r3"),
+                _record(["REQ-A-1"], "simulator", commit="bbb2222", run_id="r4"),
+            ],
+        )
+        row = report["requirements"][0]
+        self.assertTrue(row["verified"])
+        self.assertEqual(row["verified_commit"], "bbb2222")
 
     def test_provisional_never_verified(self):
         for kwargs in ({"dirty": True}, {"pushed": False}):

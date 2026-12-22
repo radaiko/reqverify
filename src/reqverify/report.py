@@ -45,7 +45,9 @@ def _common_commit(per_layer_commits: dict[str, set[str]]) -> str | None:
     common = set.intersection(*sets)
     if not common:
         return None
-    return min(common)
+    # Evidence is reported for the newest commit on which every required layer passed;
+    # a newer passing run supersedes older passes of the same layers.
+    return max(common)
 
 
 def build_report(
@@ -55,13 +57,18 @@ def build_report(
     records: list[dict[str, Any]],
     *,
     invalid_records: list[dict[str, Any]] | None = None,
+    target_commit: str | None = None,
 ) -> dict[str, Any]:
     """Compute the per-requirement report.
 
     A requirement is verified only when every layer declared in `required` has
-    a non-provisional passing record on one common commit.
+    a non-provisional passing record on one common commit. With `target_commit`
+    only records of that commit count, so a stale pass from another revision
+    cannot verify the target.
     """
     invalid_records = invalid_records or []
+    if target_commit:
+        records = [r for r in records if r.get("commit") == target_commit]
     req_by_id = {r["id"]: r for r in requirements}
     tags_by_req: dict[str, list[dict[str, Any]]] = {}
     for tag in tags:
