@@ -17,6 +17,7 @@ STATUS_TOKENS = (
     "release_passed",
     "network_contract_passed",
     "failed",
+    "error",
     "unclassified",
     "not_applicable",
 )
@@ -80,23 +81,35 @@ def build_report(
 
         passed_layers: list[str] = []
         failed_layers: list[str] = []
+        error_layers: list[str] = []
         per_layer_commits: dict[str, set[str]] = {}
         for layer in required_layers:
             layer_records = [r for r in non_provisional if r.get("layer") == layer]
             passes = [r for r in layer_records if r.get("result") == "passed"]
-            failures = [r for r in layer_records if r.get("result") in ("failed", "error")]
+            failures = [r for r in layer_records if r.get("result") == "failed"]
+            # An `error` record is an environment/infrastructure failure of the run, not a
+            # product assertion failure: it blocks the layer but does not mark the
+            # requirement failed.
+            infra_errors = [r for r in layer_records if r.get("result") == "error"]
             if passes:
                 passed_layers.append(layer)
                 per_layer_commits[layer] = {r["commit"] for r in passes}
             if failures:
                 failed_layers.append(layer)
+            if infra_errors and not failures:
+                error_layers.append(layer)
 
         provisional_passes = [
             r for r in provisional if r.get("layer") in required_layers and r.get("result") == "passed"
         ] or [r for r in provisional if r.get("result") == "passed"]
 
         verified_commit: str | None = None
-        if required_layers and len(passed_layers) == len(required_layers) and not failed_layers:
+        if (
+            required_layers
+            and len(passed_layers) == len(required_layers)
+            and not failed_layers
+            and not error_layers
+        ):
             verified_commit = _common_commit(per_layer_commits)
 
         if req_id in manifest.not_applicable:
@@ -107,6 +120,9 @@ def build_report(
             verified = False
         elif failed_layers:
             status = "failed"
+            verified = False
+        elif error_layers:
+            status = "error"
             verified = False
         elif passed_layers:
             status = _highest_token(passed_layers)
@@ -129,6 +145,7 @@ def build_report(
                 "required_layers": required_layers,
                 "passed_layers": passed_layers,
                 "failed_layers": failed_layers,
+                "error_layers": error_layers,
                 "missing_layers": [layer for layer in required_layers if layer not in passed_layers],
                 "provisional": bool(provisional_passes) if status == "tagged_not_executed" else bool(provisional),
                 "tags": req_tags,
@@ -163,6 +180,7 @@ def build_report(
                 "required_layers": required_layers,
                 "passed_layers": [],
                 "failed_layers": [],
+                "error_layers": [],
                 "missing_layers": required_layers,
                 "provisional": False,
                 "tags": tags_by_req.get(req_id, []),
@@ -191,7 +209,7 @@ def failing_rows(report: dict[str, Any]) -> list[dict[str, Any]]:
 
 def format_report(report: dict[str, Any]) -> str:
     lines: list[str] = []
-    headers = ("REQUIREMENT", "STATUS", "VERIFIED", "REQUIRED", "PASSED", "FAILED", "PROVISIONAL")
+    headers = ("REQUIREMENT", "STATUS", "VERIFIED", "REQUIRED", "PASSED", "FAILED", "ERROR", "PROVISIONAL")
     rows: list[tuple[str, ...]] = []
     for row in report["requirements"]:
         rows.append(
@@ -202,6 +220,7 @@ def format_report(report: dict[str, Any]) -> str:
                 ",".join(row["required_layers"]) or "-",
                 ",".join(row["passed_layers"]) or "-",
                 ",".join(row["failed_layers"]) or "-",
+                ",".join(row.get("error_layers", [])) or "-",
                 "yes" if row.get("provisional") else "no",
             )
         )

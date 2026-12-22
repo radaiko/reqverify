@@ -6,6 +6,7 @@
   (clear error + lease release when the install silently no-ops), retry Maestro driver
   startup timeouts (`retries`, `retry_delay`), classify infrastructure symptoms as
   environment `error` records, and an optional launch-only `preflight`.
+- report: records with result `error` (environment/infrastructure failure) no longer mark a requirement `failed`; they set status `error` with `error_layers`, block verification, and are shown in a separate ERROR column; `app list` verification now also handles iOS content-only JSON lists.
 - `vision_agent` driver: sends observation screenshots to the model as `image_url`
   data URLs, re-observes after every action, records `observation_screenshot`
   artifacts, closes the backend it created, and the `device-gateway` backend now works

@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -19,6 +20,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
     calls: list[tuple[str, dict]] = []
     flow_ok = True
     install_present = True
+    ios_style_list = False
     flow_script: list[dict] = []
     package = "dev.radaiko.gourmetclient.cmp"
 
@@ -51,10 +53,16 @@ class GatewayHandler(BaseHTTPRequestHandler):
             result["structuredContent"] = {"serial": "node:dev1", "node": "node", "platform": "ios", "kind": "simulator"}
         elif name == "app":
             if args.get("action") == "list":
-                apps = "Chrome (com.android.chrome)"
-                if GatewayHandler.install_present:
-                    apps += f", SnackPilot ({GatewayHandler.package})"
-                result["structuredContent"] = {"text": f"Found these apps on device: {apps}"}
+                if GatewayHandler.ios_style_list:
+                    apps = [{"bundle_id": "com.apple.Maps"}]
+                    if GatewayHandler.install_present:
+                        apps.append({"bundle_id": GatewayHandler.package})
+                    result["content"] = [{"type": "text", "text": json.dumps({"device": "x", "apps": apps})}]
+                else:
+                    apps = "Chrome (com.android.chrome)"
+                    if GatewayHandler.install_present:
+                        apps += f", SnackPilot ({GatewayHandler.package})"
+                    result["structuredContent"] = {"text": f"Found these apps on device: {apps}"}
             else:
                 result["structuredContent"] = {"ok": True, "installed": True}
         elif name == "look" and args.get("what") == "screenshot":
@@ -93,9 +101,12 @@ class GatewayTestCase(unittest.TestCase):
         cls.server.shutdown()
 
     def setUp(self):
+        for var in ("REQVERIFY_GATEWAY_BUILD_ID", "REQVERIFY_GATEWAY_SERIAL", "REQVERIFY_GATEWAY_URL", "REQVERIFY_GATEWAY_TOKEN"):
+            os.environ.pop(var, None)
         GatewayHandler.calls = []
         GatewayHandler.flow_ok = True
         GatewayHandler.install_present = True
+        GatewayHandler.ios_style_list = False
         GatewayHandler.flow_script = []
 
 
@@ -255,6 +266,19 @@ class AndroidHardeningTest(GatewayTestCase):
             self.assertIn("acquire", names)
             app_calls = [c[1].get("action") for c in GatewayHandler.calls if c[0] == "app"]
             self.assertEqual(app_calls, ["install", "list"])
+            backend.close()
+
+    def test_install_verified_with_ios_style_app_list_content(self):
+        GatewayHandler.ios_style_list = True
+        with tempfile.TemporaryDirectory() as tmp:
+            backend = DeviceGatewayBackend(
+                platform="ios",
+                build_id="mac:b1",
+                bundle_id=GatewayHandler.package,
+                url=self.url,
+                artifact_dir=Path(tmp),
+            )
+            self.assertTrue(backend.install_verified)
             backend.close()
 
     def test_startup_timeout_is_an_environment_error_not_a_product_failure(self):

@@ -145,6 +145,37 @@ class StatusBranchTest(unittest.TestCase):
             self.assertEqual(row["status"], "tagged_not_executed")
             self.assertTrue(row["provisional"])
 
+    def test_error_record_is_environment_blocked_not_failed(self):
+        report, _ = self._report(
+            [{"id": "j", "reqs": ["REQ-A-1"], "required": ["unit", "simulator"]}],
+            [_req("REQ-A-1")],
+            [_tag("REQ-A-1")],
+            [
+                _record(["REQ-A-1"], "unit", result="passed", run_id="r1", commit="abc1234"),
+                _record(["REQ-A-1"], "simulator", result="error", run_id="r2", commit="abc1234"),
+            ],
+        )
+        row = report["requirements"][0]
+        self.assertEqual(row["status"], "error")
+        self.assertFalse(row["verified"])
+        self.assertEqual(row["error_layers"], ["simulator"])
+        self.assertEqual(row["failed_layers"], [])
+
+    def test_error_plus_pass_in_same_layer_is_blocked_not_verified(self):
+        report, _ = self._report(
+            [{"id": "j", "reqs": ["REQ-A-1"], "required": ["simulator"]}],
+            [_req("REQ-A-1")],
+            [_tag("REQ-A-1")],
+            [
+                _record(["REQ-A-1"], "simulator", result="passed", run_id="r1", commit="abc1234"),
+                _record(["REQ-A-1"], "simulator", result="error", run_id="r2", commit="abc1234"),
+            ],
+        )
+        row = report["requirements"][0]
+        # env error is recorded on the row and blocks verification
+        self.assertFalse(row["verified"])
+        self.assertEqual(row["error_layers"], ["simulator"])
+
     def test_failed_record(self):
         report, _ = self._report(
             [{"id": "j", "reqs": ["REQ-A-1"], "required": ["unit"]}],

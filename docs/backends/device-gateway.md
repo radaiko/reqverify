@@ -84,6 +84,10 @@ platforms:
 The gateway returns one aggregate `ok` plus the failing step names, not a
 per-step assertion list; the flow output is kept in `flow_output.json`.
 
+An `error` record from this driver means the run could not establish a product
+result: the report marks the requirement `error` (with the blocked layer in
+`error_layers`), not `failed`, and never verifies it.
+
 Android emulator health on the node (dropped installs, cold-boot readiness) is outside
 this driver: the hardening above detects and reports it, but only the gateway/node owner
 can fix it (tracked in radaiko/reqverify issue #6).

@@ -200,10 +200,13 @@ class DeviceGatewayBackend(Backend):
         return {"screenshot": True, "tree": True, "actions": ["tap", "type", "key", "swipe"]}
 
     def installed_packages_text(self) -> str:
-        result = self.client.call("app", {"serial": self.serial, "action": "list"})
+        result = self.client.call_raw("app", {"serial": self.serial, "action": "list"})
         parts: list[str] = []
-        if isinstance(result.get("text"), str):
-            parts.append(result["text"])
+        structured = result.get("structuredContent")
+        if isinstance(structured, dict):
+            if isinstance(structured.get("text"), str):
+                parts.append(structured["text"])
+            parts.append(json.dumps(structured))
         for block in result.get("content", []) or []:
             if isinstance(block, dict) and block.get("type") == "text":
                 parts.append(str(block.get("text", "")))
