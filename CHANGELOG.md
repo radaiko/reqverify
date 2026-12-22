@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- device-gateway/maestro-gateway hardening: verify `app install` via `app list`
+  (clear error + lease release when the install silently no-ops), retry Maestro driver
+  startup timeouts (`retries`, `retry_delay`), classify infrastructure symptoms as
+  environment `error` records, and an optional launch-only `preflight`.
 - `vision_agent` driver: sends observation screenshots to the model as `image_url`
   data URLs, re-observes after every action, records `observation_screenshot`
   artifacts, closes the backend it created, and the `device-gateway` backend now works

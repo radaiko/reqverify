@@ -188,9 +188,39 @@ class DeviceGatewayBackend(Backend):
             self.client.call("app", {"serial": self.serial, "action": "install", "build_id": build_id})
         self._last_tree: Any = None
         self._observe_count = 0
+        self.install_verified: bool | None = None
+        if build_id and bundle_id:
+            try:
+                self.verify_installed(bundle_id)
+            except Exception:
+                self.close()
+                raise
 
     def capabilities(self) -> dict[str, Any]:
         return {"screenshot": True, "tree": True, "actions": ["tap", "type", "key", "swipe"]}
+
+    def installed_packages_text(self) -> str:
+        result = self.client.call("app", {"serial": self.serial, "action": "list"})
+        parts: list[str] = []
+        if isinstance(result.get("text"), str):
+            parts.append(result["text"])
+        for block in result.get("content", []) or []:
+            if isinstance(block, dict) and block.get("type") == "text":
+                parts.append(str(block.get("text", "")))
+        return "\n".join(p for p in parts if p)
+
+    def verify_installed(self, bundle_id: str) -> bool:
+        """Confirm the package is really on the device; gateway `install` may no-op silently."""
+        text = self.installed_packages_text()
+        if bundle_id in text:
+            self.install_verified = True
+            return True
+        self.install_verified = False
+        listing = text.strip()[:400] or "empty app list"
+        raise BackendUnavailable(
+            f"app install did not take effect: package {bundle_id} is not installed on "
+            f"{self.serial} (gateway app list: {listing})"
+        )
 
     def elements(self) -> Any:
         result = self.client.call("look", {"serial": self.serial, "what": "elements"})

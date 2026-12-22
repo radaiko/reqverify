@@ -60,7 +60,30 @@ platforms:
 - `flow` runs on simulators/emulators only; physical-device journeys need gateway
   tools that do not exist here and stay out of scope for this driver.
 
+## Android hardening
+
+- **Install verification**: when `build_id` and `bundle_id` are both set (the driver
+  takes `bundle_id` from `options.bundle_id` or the flow's `appId:` line), the backend
+  calls `app list` after installing and raises `BackendUnavailable` if the package is
+  absent — the record is an `error` naming the missing package and the gateway listing,
+  the lease is released, and the flow is not run. This catches gateways whose `install`
+  reports success without installing.
+- **Startup retry**: `options.retries` (default 1) and `options.retry_delay` (seconds,
+  default 5) re-run the flow when Maestro's Android driver reports
+  `did not start up in time` on a cold emulator.
+- **Environment classification**: gateway flow output containing an infrastructure
+  symptom (`did not start up in time`, `no launcher activity found`,
+  `Package … is not installed`, `device offline`, `not booted`) becomes an `error`
+  record with an `environment` assertion, not a product `failed`.
+- **Preflight**: `options.preflight: true` runs a launch-only smoke flow
+  (`launchApp`) first and aborts with a `preflight` error before the real journey if
+  the device or app is unhealthy. `options.preflight_timeout` sets its timeout (180 s).
+
 ## Limitations
 
 The gateway returns one aggregate `ok` plus the failing step names, not a
 per-step assertion list; the flow output is kept in `flow_output.json`.
+
+Android emulator health on the node (dropped installs, cold-boot readiness) is outside
+this driver: the hardening above detects and reports it, but only the gateway/node owner
+can fix it (tracked in radaiko/reqverify issue #6).

@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,31 @@ from ..backends.device_gateway import DeviceGatewayBackend
 from .base import Driver, DriverResult
 
 _TAG_RE = re.compile(r"@req\s+([A-Z][A-Z0-9_]*(?:-[A-Z0-9]+)*-\d+)")
+_APP_ID_RE = re.compile(r"(?m)^appId:\s*(\S+)\s*$")
+_INFRA_RE = re.compile(
+    r"did not start up in time|no launcher activity found|Package .+ is not installed|"
+    r"device (?:offline|not found)|not booted|no devices? (?:found|connected)",
+    re.IGNORECASE,
+)
+
+
+def _infra_problem(raw: dict[str, Any]) -> str | None:
+    """Return the matched infrastructure symptom from a gateway flow result, if any."""
+    parts = [json.dumps(raw.get("structuredContent") or {})]
+    parts.append(json.dumps(raw))
+    for part in parts:
+        match = _INFRA_RE.search(part)
+        if match:
+            return match.group(0)
+    return None
+
+
+def _startup_timeout(raw: dict[str, Any]) -> bool:
+    return "did not start up in time" in json.dumps(raw).lower()
+
+
+def _preflight_yaml(bundle_id: str) -> str:
+    return f"appId: {bundle_id}\n---\n- launchApp\n"
 
 
 def _platform_for(config: dict[str, Any], platform: str) -> str:
@@ -134,6 +160,11 @@ class MaestroGatewayDriver(Driver):
         gateway_platform = _platform_for(config, platform)
         build_id = options.get("build_id") or os.environ.get("REQVERIFY_GATEWAY_BUILD_ID")
         serial = options.get("serial") or os.environ.get("REQVERIFY_GATEWAY_SERIAL")
+        app_match = _APP_ID_RE.search(text)
+        bundle_id = str(options.get("bundle_id") or (app_match.group(1) if app_match else "") or "") or None
+        preflight = bool(options.get("preflight", False))
+        retries = int(options.get("retries", 1))
+        retry_delay = float(options.get("retry_delay", 5.0))
 
         run_dir = Path(run_dir)
         run_dir.mkdir(parents=True, exist_ok=True)
@@ -147,10 +178,33 @@ class MaestroGatewayDriver(Driver):
                 platform=gateway_platform,
                 kind=str(options.get("kind", "simulator")),
                 build_id=str(build_id) if build_id else None,
-                bundle_id=str(options.get("bundle_id") or "") or None,
+                bundle_id=bundle_id,
                 artifact_dir=run_dir,
                 url=options.get("url"),
             )
+            if preflight and bundle_id:
+                pre_raw = backend.run_flow(
+                    _preflight_yaml(bundle_id), timeout_s=int(options.get("preflight_timeout", 180))
+                )
+                pre_ok, pre_assertions, _ = _flow_outcome(pre_raw)
+                pre_problem = _infra_problem(pre_raw)
+                if pre_ok != "passed" or pre_problem:
+                    detail = pre_problem or (pre_assertions[-1].get("detail") if pre_assertions else "preflight failed")
+                    assertions.append({"name": "preflight", "result": "error", "detail": str(detail)[:500]})
+                    return DriverResult(
+                        result="error",
+                        assertions=assertions,
+                        artifacts=artifacts,
+                        error=f"gateway preflight failed: {str(detail)[:300]}",
+                        requirement_ids=requirement_ids,
+                        device_id=backend.serial,
+                        host=str(backend.lease.get("node") or "") or None,
+                        os_version=(
+                            f"{backend.lease.get('platform')}-{backend.lease.get('kind', 'simulator')}"
+                            if backend.lease.get("platform")
+                            else None
+                        ),
+                    )
             before = run_dir / "screenshot_before.png"
             if backend.screenshot(before):
                 artifacts.append({"kind": "screenshot_before", "path": "screenshot_before.png"})
@@ -161,6 +215,11 @@ class MaestroGatewayDriver(Driver):
 
             env = options.get("env") if isinstance(options.get("env"), dict) else None
             raw = backend.run_flow(text, timeout_s=int(options.get("timeout", 600)), env=env)
+            attempt = 0
+            while _startup_timeout(raw) and attempt < retries:
+                attempt += 1
+                time.sleep(retry_delay)
+                raw = backend.run_flow(text, timeout_s=int(options.get("timeout", 600)), env=env)
             after = run_dir / "screenshot_after.png"
             if backend.screenshot(after):
                 artifacts.append({"kind": "screenshot_after", "path": "screenshot_after.png"})
@@ -170,6 +229,16 @@ class MaestroGatewayDriver(Driver):
                 )
 
             result, flow_assertions, parsed = _flow_outcome(raw)
+            problem = _infra_problem(raw)
+            if problem and result == "failed":
+                result = "error"
+                flow_assertions.append(
+                    {
+                        "name": "environment",
+                        "result": "error",
+                        "detail": f"device infrastructure problem: {problem}",
+                    }
+                )
             assertions.extend(flow_assertions)
 
             output_path = run_dir / "flow_output.json"

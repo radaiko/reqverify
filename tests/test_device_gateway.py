@@ -6,6 +6,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from reqverify.backends.base import BackendUnavailable
 from reqverify.backends.device_gateway import DeviceGatewayBackend
 from reqverify.drivers.maestro_gateway import MaestroGatewayDriver, _flow_outcome
 
@@ -17,6 +18,9 @@ PNG = base64.b64decode(
 class GatewayHandler(BaseHTTPRequestHandler):
     calls: list[tuple[str, dict]] = []
     flow_ok = True
+    install_present = True
+    flow_script: list[dict] = []
+    package = "dev.radaiko.gourmetclient.cmp"
 
     def log_message(self, format, *args):  # quiet
         pass
@@ -46,7 +50,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
         if name == "acquire":
             result["structuredContent"] = {"serial": "node:dev1", "node": "node", "platform": "ios", "kind": "simulator"}
         elif name == "app":
-            result["structuredContent"] = {"ok": True}
+            if args.get("action") == "list":
+                apps = "Chrome (com.android.chrome)"
+                if GatewayHandler.install_present:
+                    apps += f", SnackPilot ({GatewayHandler.package})"
+                result["structuredContent"] = {"text": f"Found these apps on device: {apps}"}
+            else:
+                result["structuredContent"] = {"ok": True, "installed": True}
         elif name == "look" and args.get("what") == "screenshot":
             result["content"] = [{"type": "image", "data": base64.b64encode(PNG).decode(), "mimeType": "image/png"}]
             result["structuredContent"] = {"device": "dev1", "format": "png"}
@@ -58,6 +68,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 "summary": {"steps_total": 1, "steps_failed": 0 if ok else 1, "failing_steps": [] if ok else ["flow"]},
                 "output_tail": "[Passed] flow" if ok else '[Failed] flow (Assertion is false: "X" is visible)',
             }
+            if GatewayHandler.flow_script:
+                payload = GatewayHandler.flow_script.pop(0)
             result["structuredContent"] = payload
             result["content"] = [{"type": "text", "text": json.dumps(payload)}]
         else:
@@ -83,6 +95,8 @@ class GatewayTestCase(unittest.TestCase):
     def setUp(self):
         GatewayHandler.calls = []
         GatewayHandler.flow_ok = True
+        GatewayHandler.install_present = True
+        GatewayHandler.flow_script = []
 
 
 class DeviceGatewayBackendTest(GatewayTestCase):
@@ -209,6 +223,136 @@ class MaestroGatewayDriverTest(GatewayTestCase):
             self.assertEqual(result.result, "error")
             self.assertTrue(result.error)
             self.assertEqual(result.assertions[-1]["name"], "gateway")
+
+
+class AndroidHardeningTest(GatewayTestCase):
+    def test_install_noop_is_detected_and_lease_released(self):
+        GatewayHandler.install_present = False
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(BackendUnavailable) as ctx:
+                DeviceGatewayBackend(
+                    platform="android",
+                    build_id="android-vm:b1",
+                    bundle_id=GatewayHandler.package,
+                    url=self.url,
+                    artifact_dir=Path(tmp),
+                )
+            self.assertIn("did not take effect", str(ctx.exception))
+            self.assertIn(GatewayHandler.package, str(ctx.exception))
+            self.assertEqual(GatewayHandler.calls[-1][0], "release")
+
+    def test_install_verified_true_when_package_listed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            backend = DeviceGatewayBackend(
+                platform="android",
+                build_id="android-vm:b1",
+                bundle_id=GatewayHandler.package,
+                url=self.url,
+                artifact_dir=Path(tmp),
+            )
+            self.assertTrue(backend.install_verified)
+            names = [c[0] for c in GatewayHandler.calls]
+            self.assertIn("acquire", names)
+            app_calls = [c[1].get("action") for c in GatewayHandler.calls if c[0] == "app"]
+            self.assertEqual(app_calls, ["install", "list"])
+            backend.close()
+
+    def test_startup_timeout_is_an_environment_error_not_a_product_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            GatewayHandler.flow_script = [
+                {
+                    "ok": False,
+                    "exit_code": 1,
+                    "summary": {"failing_steps": ["flow"]},
+                    "output_tail": "Maestro Android driver did not start up in time",
+                }
+            ]
+            flow = Path(tmp) / "verification" / "journeys" / "flow.yaml"
+            flow.parent.mkdir(parents=True, exist_ok=True)
+            flow.write_text(MaestroGatewayDriverTest.FLOW, encoding="utf-8")
+            result = MaestroGatewayDriver().execute(
+                "verification/journeys/flow.yaml",
+                root=Path(tmp),
+                platform="android-emu",
+                config={
+                    "surface": "emulator",
+                    "driver": "maestro-gateway",
+                    "layer": "emulator",
+                    "options": {"platform": "android", "url": self.url, "retries": 0},
+                },
+                variables={},
+                run_dir=Path(tmp) / "run",
+                workdir=Path(tmp) / "run" / "work",
+            )
+            self.assertEqual(result.result, "error")
+            self.assertEqual(result.assertions[-1]["name"], "environment")
+            self.assertIn("did not start up in time", result.assertions[-1]["detail"])
+
+    def test_startup_timeout_is_retried_then_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            GatewayHandler.flow_script = [
+                {
+                    "ok": False,
+                    "exit_code": 1,
+                    "summary": {"failing_steps": ["flow"]},
+                    "output_tail": "Maestro Android driver did not start up in time",
+                },
+                {"ok": True, "exit_code": 0, "summary": {"steps_total": 1, "steps_failed": 0}, "output_tail": "[Passed] flow"},
+            ]
+            flow = Path(tmp) / "verification" / "journeys" / "flow.yaml"
+            flow.parent.mkdir(parents=True, exist_ok=True)
+            flow.write_text(MaestroGatewayDriverTest.FLOW, encoding="utf-8")
+            result = MaestroGatewayDriver().execute(
+                "verification/journeys/flow.yaml",
+                root=Path(tmp),
+                platform="android-emu",
+                config={
+                    "surface": "emulator",
+                    "driver": "maestro-gateway",
+                    "layer": "emulator",
+                    "options": {"platform": "android", "url": self.url, "retries": 1, "retry_delay": 0},
+                },
+                variables={},
+                run_dir=Path(tmp) / "run",
+                workdir=Path(tmp) / "run" / "work",
+            )
+            self.assertEqual(result.result, "passed", result.assertions)
+            flow_calls = [c for c in GatewayHandler.calls if c[0] == "flow"]
+            self.assertEqual(len(flow_calls), 2)
+
+    def test_preflight_failure_aborts_before_the_real_flow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            GatewayHandler.flow_script = [
+                {
+                    "ok": False,
+                    "exit_code": 1,
+                    "summary": {"failing_steps": ["flow"]},
+                    "output_tail": "[Failed] flow (Package dev.radaiko.gourmetclient.cmp is not installed)",
+                }
+            ]
+            flow = Path(tmp) / "verification" / "journeys" / "flow.yaml"
+            flow.parent.mkdir(parents=True, exist_ok=True)
+            flow.write_text(MaestroGatewayDriverTest.FLOW, encoding="utf-8")
+            result = MaestroGatewayDriver().execute(
+                "verification/journeys/flow.yaml",
+                root=Path(tmp),
+                platform="android-emu",
+                config={
+                    "surface": "emulator",
+                    "driver": "maestro-gateway",
+                    "layer": "emulator",
+                    "options": {"platform": "android", "url": self.url, "preflight": True},
+                },
+                variables={},
+                run_dir=Path(tmp) / "run",
+                workdir=Path(tmp) / "run" / "work",
+            )
+            self.assertEqual(result.result, "error")
+            self.assertEqual(result.assertions[-1]["name"], "preflight")
+            flow_calls = [c for c in GatewayHandler.calls if c[0] == "flow"]
+            self.assertEqual(len(flow_calls), 1)
+            self.assertIn("launchApp", flow_calls[0][1]["yaml"])
+            self.assertNotIn("assertVisible", flow_calls[0][1]["yaml"])
 
 
 if __name__ == "__main__":
